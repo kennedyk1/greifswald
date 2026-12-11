@@ -1,0 +1,66 @@
+student@student-OptiPlex-7020:~$ rs-enumerate-devices
+Device info: 
+    Name                          : 	Intel RealSense D435
+    Serial Number                 : 	238722073941
+    Firmware Version              : 	5.15.1
+    Recommended Firmware Version  : 	5.17.0.10
+    Physical Port                 : 	1-7-13
+    Debug Op Code                 : 	15
+    Advanced Mode                 : 	YES
+    Product Id                    : 	0B07
+    Camera Locked                 : 	YES
+    Usb Type Descriptor           : 	2.1
+    Product Line                  : 	D400
+    Asic Serial Number            : 	227123125020
+    Firmware Update Id            : 	227123125020
+    Dfu Device Path               : 	
+    Connection Type               : 	USB
+
+Stream Profiles supported by Stereo Module
+ Supported modes:
+    STREAM      RESOLUTION     FORMAT      FPS
+    Infrared 1  1280x720       Y8          @ 6 Hz
+    Infrared 1   848x480       Y8          @ 10/8/6 Hz
+    Infrared 1   640x480       Y8          @ 30/15/6 Hz
+    Infrared 1   640x360       Y8          @ 30 Hz
+    Infrared 1   480x270       Y8          @ 60/30/15/6 Hz
+    Infrared 2  1280x720       Y8          @ 6 Hz
+    Infrared 2   848x480       Y8          @ 10/8/6 Hz
+    Infrared 2   640x480       Y8          @ 30/15/6 Hz
+    Infrared 2   640x360       Y8          @ 30 Hz
+    Infrared 2   480x270       Y8          @ 60/30/15/6 Hz
+    Depth       1280x720       Z16         @ 6 Hz
+    Depth        848x480       Z16         @ 10/8/6 Hz
+    Depth        640x480       Z16         @ 30/15/6 Hz
+    Depth        640x360       Z16         @ 30 Hz
+    Depth        480x270       Z16         @ 60/30/15/6 Hz
+    Depth        256x144       Z16         @ 90 Hz
+
+Stream Profiles supported by RGB Camera
+ Supported modes:
+    STREAM      RESOLUTION     FORMAT      FPS
+    Color       1920x1080      RGB8        @ 8 Hz
+    Color           |          Y8          @ 8 Hz
+    Color           |          BGRA8       @ 8 Hz
+    Color           |          RGBA8       @ 8 Hz
+    Color           |          BGR8        @ 8 Hz
+    Color           |          YUYV        @ 8 Hz
+    Color       1280x720       RGB8        @ 15/10/6 Hz
+    Color           |          Y8          @ 15/10/6 Hz
+    Color           |          BGRA8       @ 15/10/6 Hz
+    Color           |          RGBA8       @ 15/10/6 Hz
+    Color           |          BGR8        @ 15/10/6 Hz
+    Color           |          YUYV        @ 15/10/6 Hz
+    Color        640x480       RGB8        @ 30/15/6 Hz
+    Color           |          Y8          @ 30/15/6 Hz
+    Color           |          BGRA8       @ 30/15/6 Hz
+    Color           |          RGBA8       @ 30/15/6 Hz
+    Color           |          BGR8        @ 30/15/6 Hz
+    Color           |          YUYV        @ 30/15/6 Hz
+    Color        424x240       RGB8        @ 60/30/15/6 Hz
+    Color           |          Y8          @ 60/30/15/6 Hz
+    Color           |          BGRA8       @ 60/30/15/6 Hz
+    Color           |          RGBA8       @ 60/30/15/6 Hz
+    Color           |          BGR8        @ 60/30/15/6 Hz
+    Color           |          YUYV        @ 60/30/15/6 Hz
+

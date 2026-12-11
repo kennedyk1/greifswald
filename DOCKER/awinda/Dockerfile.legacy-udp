@@ -1,0 +1,32 @@
+FROM python:3.10-slim
+
+LABEL org.opencontainers.image.title="Greifswald Xsens MTw Awinda publisher" \
+      org.opencontainers.image.description="Xsens MTw Awinda USB reader that publishes synchronized JSON UDP frames" \
+      org.opencontainers.image.source="https://github.com/kennedyk1/greifswald"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libstdc++6 \
+        libusb-1.0-0 \
+        patchelf \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/awinda
+COPY components/mtw_awinda /opt/awinda
+
+RUN wheel=/opt/awinda/xsensdeviceapi_files/xsensdeviceapi-2022.2.0-cp310-none-linux_x86_64.whl \
+    && test -s "${wheel}" \
+    && ! head -n 1 "${wheel}" | grep -q '^version https://git-lfs.github.com/spec/' \
+    || (echo 'The Awinda wheel is a Git LFS pointer. Run git lfs pull before building.' >&2; exit 1)
+
+RUN python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && python -m pip install --no-cache-dir pyyaml "numpy<2" \
+    && python -m pip install --no-cache-dir --force-reinstall --no-deps \
+        /opt/awinda/xsensdeviceapi_files/xsensdeviceapi-2022.2.0-cp310-none-linux_x86_64.whl \
+    # The Xsens wheels mark their native libraries as requiring an executable
+    # stack. Docker blocks that request; these libraries work without it.
+    && find /usr/local/lib/python3.10/site-packages/xsensdeviceapi -maxdepth 1 -type f -name '*.so*' -exec patchelf --clear-execstack {} +
+
+ENTRYPOINT ["python", "/opt/awinda/awinda_agent.py"]

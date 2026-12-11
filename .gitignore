@@ -1,0 +1,12 @@
+# Container runtime data and computer-specific settings
+DOCKER/.env
+DOCKER/data/
+config/station.yaml
+config/hosts.yaml
+
+# Build artifacts and caches kept out of the images and Git.
+components/build/
+components/install/
+components/log/
+components/**/__pycache__/
+components/**/*.py[cod]

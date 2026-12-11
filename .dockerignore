@@ -1,0 +1,9 @@
+.git/
+DOCKER/.env
+DOCKER/data/
+config/station.yaml
+config/hosts.yaml
+components/build/
+components/install/
+components/log/
+components/**/__pycache__/

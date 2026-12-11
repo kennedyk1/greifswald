@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="A Docker-only, multi-computer ROS 2 sensor station for RealSense, Xsens MTw Awinda and MANUS Metagloves."
+    />
+    <title>Greifswald Sensor Station</title>
+    <style>
+      :root {
+        --ink: #e8eef5;
+        --muted: #a7b6c8;
+        --accent: #60d9c5;
+        --accent-dark: #133b42;
+        --surface: #10212d;
+        --surface-2: #172f3d;
+        --line: #2b4657;
+        --page: #07131d;
+      }
+
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: radial-gradient(circle at 75% -10%, #1a5760 0, transparent 30rem), var(--page);
+        font: 16px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      a { color: var(--accent); }
+      .wrap { width: min(1120px, calc(100% - 2.5rem)); margin: 0 auto; }
+      .hero { padding: 5.5rem 0 3rem; }
+      .eyebrow { color: var(--accent); font-size: .78rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+      h1 { max-width: 860px; margin: .45rem 0 1.15rem; font-size: clamp(2.6rem, 7vw, 5.8rem); line-height: .96; letter-spacing: -.055em; }
+      h2 { margin: 0 0 .75rem; font-size: clamp(1.55rem, 3vw, 2.2rem); line-height: 1.15; }
+      .lead { max-width: 710px; color: var(--muted); font-size: clamp(1.08rem, 2vw, 1.28rem); }
+      .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.7rem; }
+      .button { display: inline-block; padding: .72rem 1rem; border: 1px solid var(--accent); border-radius: .55rem; color: #042127; background: var(--accent); font-weight: 750; text-decoration: none; }
+      .button.secondary { color: var(--accent); background: transparent; }
+      section { padding: 3.25rem 0; border-top: 1px solid var(--line); }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+      .card { padding: 1.15rem; border: 1px solid var(--line); border-radius: .8rem; background: color-mix(in srgb, var(--surface) 90%, transparent); }
+      .card h3 { margin: 0 0 .45rem; color: var(--accent); font-size: 1rem; }
+      .card p, li { color: var(--muted); }
+      .diagram { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .7rem; margin-top: 1.35rem; }
+      .node { min-height: 154px; padding: 1rem; border-radius: .8rem; border: 1px solid var(--line); background: var(--surface); }
+      .node strong { display: block; margin-bottom: .4rem; color: var(--accent); }
+      .node span { color: var(--muted); font-size: .94rem; }
+      .arrow { display: grid; place-items: center; color: var(--accent); font-size: 1.5rem; }
+      code { padding: .15rem .35rem; border-radius: .3rem; color: #d7fff8; background: #0c202a; font-size: .9em; }
+      pre { overflow-x: auto; margin: 1rem 0 0; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; background: #061018; color: #d7fff8; }
+      pre code { padding: 0; background: transparent; }
+      .steps { counter-reset: step; display: grid; gap: .7rem; padding: 0; list-style: none; }
+      .steps li { position: relative; min-height: 2.7rem; padding: .55rem .5rem .55rem 3.2rem; }
+      .steps li::before { content: counter(step); counter-increment: step; position: absolute; left: 0; top: .45rem; display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; color: #042127; background: var(--accent); font-weight: 800; }
+      footer { padding: 2.5rem 0; color: var(--muted); font-size: .92rem; }
+      @media (max-width: 760px) {
+        .hero { padding-top: 3.5rem; }
+        .grid, .diagram { grid-template-columns: 1fr; }
+        .arrow { transform: rotate(90deg); min-height: 1.2rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <div class="wrap">
+          <div class="eyebrow">ROS 2 · Docker · Distributed capture</div>
+          <h1>One sensor station.<br />Several computers.<br />No host installation.</h1>
+          <p class="lead">
+            Greifswald Sensor Station is a Docker-only ROS 2 capture system for Intel RealSense cameras, Xsens MTw Awinda motion sensors, and MANUS Xsens Metagloves. It is designed to be configured once and operated by non-specialists.
+          </p>
+          <div class="actions">
+            <a class="button" href="https://github.com/kennedyk1/greifswald">View repository</a>
+            <a class="button secondary" href="#control-center">Start the Control Center</a>
+            <a class="button secondary" href="#start">Operator quick start</a>
+          </div>
+        </div>
+      </header>
+
+      <section>
+        <div class="wrap">
+          <div class="eyebrow">How it works</div>
+          <h2>Every computer runs the same stack.</h2>
+          <p class="lead">The shared station configuration assigns each sensor to one computer. A computer starts only the hardware assigned to its own identifier; all participants exchange ROS 2 topics over the same LAN.</p>
+          <div class="diagram" aria-label="Distributed station architecture">
+            <div class="node"><strong>Vision computer</strong><span>RealSense USB cameras<br />Camera agent<br />Camera ROS topics</span></div>
+            <div class="node"><strong>Motion computer</strong><span>Xsens MTw Awinda<br />Awinda ROS bridge<br />MANUS Metagloves</span></div>
+            <div class="node"><strong>Recorder computer</strong><span>Browser control panel<br />Topic-profile selection<br />rosbag2 output</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="eyebrow">Configuration</div>
+          <h2>One shared plan, clear responsibilities.</h2>
+          <div class="grid">
+            <article class="card">
+              <h3>station.yaml</h3>
+              <p>Defines computers, camera serial numbers, camera features, sensor assignments and named recording profiles.</p>
+            </article>
+            <article class="card">
+              <h3>devices.yaml</h3>
+              <p>Defines which Xsens MTw sensors must be present. Only enabled sensors are required before Awinda starts synchronized output.</p>
+            </article>
+            <article class="card">
+              <h3>One local setting</h3>
+              <p>Each computer sets <code>STATION_HOST_ID</code> in its local Docker <code>.env</code> file. This is normally the only per-computer change.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="eyebrow">Sensors and data</div>
+          <h2>Configure what is useful. Record what matters.</h2>
+          <div class="grid">
+            <article class="card">
+              <h3>RealSense</h3>
+              <p>Choose any number of cameras, their USB serials, color/depth/infrared/IMU streams, profiles, alignment, point clouds, synchronization and IR emitter state.</p>
+            </article>
+            <article class="card">
+              <h3>Xsens MTw Awinda</h3>
+              <p>The complete synchronized JSON packet is retained on <code>/awinda/frame</code>. Per-sensor JSON is also published at <code>/awinda/mtw/&lt;tag&gt;</code>.</p>
+            </article>
+            <article class="card">
+              <h3>MANUS Metagloves</h3>
+              <p>The supplied Docker integration supports direct USB/bodypack operation in MANUS integrated mode, subject to a valid SDK entitlement.</p>
+            </article>
+          </div>
+          <p class="lead" style="margin-top: 1.4rem; font-size: 1rem;">Recording profiles select exact ROS topics and wildcard topic patterns. The resolved selection is displayed before rosbag2 begins writing a timestamped bag.</p>
+        </div>
+      </section>
+
+      <section id="control-center">
+        <div class="wrap">
+          <h2>Start the Control Center</h2>
+          <p>On the Linux x86-64 recorder computer, install Docker Engine and the Compose plugin, then download and run the launcher. <a href="https://hub.docker.com/r/kennedyk1/uni-greifswald-control-center">Control Center installation guide</a></p>
+          <pre><code>curl -fsSL https://kennedyk1.github.io/greifswald/start-control-center.sh -o start-control-center.sh \
+  &amp;&amp; bash start-control-center.sh</code></pre>
+          <p>On first use, the launcher creates a minimal <code>greifswald-center/config/station.yaml</code> and starts the published image. Open <code>http://127.0.0.1:8501</code> on the recorder. The default ROS domain is <code>42</code>, the recorder ID is <code>recorder</code>, and bags go under <code>greifswald-center/data/bags/</code>.</p>
+          <p>For an existing station, put its shared <code>station.yaml</code> in the deployment's <code>config/</code> directory and set <code>ROS_DOMAIN_ID</code> and <code>STATION_HOST_ID</code> to match it before first use.</p>
+          <p>In <strong>Computers</strong>, check each node once to reuse its SSH login during the browser session. <strong>Configure RealSense</strong> preselects newly detected cameras and uses the same login.</p>
+          <p>In <strong>Topics &amp; recording</strong>, expand groups such as <code>/cameras/front/</code> to select individual streams. The dashboard displays the destination from <code>recording.output_dir</code> in <code>station.yaml</code> and the subfolder you choose.</p>
+          <p><a href="start-control-center.sh" download>Download the launcher</a> · <a href="#stop-control-center">Stop and start the Control Center</a></p>
+        </div>
+      </section>
+
+      <section id="stop-control-center">
+        <div class="wrap">
+          <h2>Stop and start the Control Center</h2>
+          <p>If a recording is active, select <strong>Stop recording</strong> under <strong>Topics &amp; recording</strong> and wait for <strong>Recording saved</strong>.</p>
+          <p>To stop a launcher deployment, open a terminal on the recorder from the directory where you originally ran the launcher. If you set <code>GREIFSWALD_DIR</code>, use that directory in place of <code>greifswald-center</code>.</p>
+          <pre><code>cd greifswald-center
+sudo docker compose -f compose.control-center.yaml stop control-center</code></pre>
+          <p>To start the stopped container again, run this from the deployment directory.</p>
+          <pre><code>sudo docker compose -f compose.control-center.yaml start control-center</code></pre>
+          <p>After starting the container, open the dashboard at its configured address. The default is <code>http://127.0.0.1:8501</code>. Find saved bags under <code>greifswald-center/data/bags/</code> in the default deployment. <a href="https://hub.docker.com/r/kennedyk1/uni-greifswald-control-center">Commands for manual deployments</a></p>
+        </div>
+      </section>
+
+      <section id="start">
+        <div class="wrap">
+          <div class="eyebrow">Operator quick start</div>
+          <h2>Six predictable steps.</h2>
+          <ol class="steps">
+            <li>Clone the repository on every station computer and retrieve the licensed assets with <code>git lfs pull</code>.</li>
+            <li>Copy <code>config/station.example.yaml</code> to <code>config/station.yaml</code>.</li>
+            <li>Use the browser control panel to assign cameras, motion devices and recording topics.</li>
+            <li>Copy the same <code>station.yaml</code> to every participating computer.</li>
+            <li>Set the local <code>STATION_HOST_ID</code> and the shared <code>ROS_DOMAIN_ID</code> in <code>DOCKER/.env</code>.</li>
+            <li>Start the Docker station and launch the desired named recording profile on the recorder computer.</li>
+          </ol>
+          <pre><code>cd DOCKER
+docker compose --profile station up -d --build
+docker compose --profile control up -d --build</code></pre>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <div class="eyebrow">Network requirement</div>
+          <h2>ROS 2 discovery needs a real shared network.</h2>
+          <p class="lead">All participating computers must use the same reachable LAN/VLAN, the same ROS domain and a firewall policy that permits DDS multicast and unicast traffic. Containers use host networking so ROS 2 topics are not hidden behind Docker NAT.</p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">Greifswald Sensor Station · Docker-only distributed ROS 2 capture · <a href="https://github.com/kennedyk1/greifswald">github.com/kennedyk1/greifswald</a></div>
+    </footer>
+  </body>
+</html>

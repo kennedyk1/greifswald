@@ -1,0 +1,7 @@
+# Copy to hosts.yaml, set mode 0600, and replace the example connection details.
+hosts:
+  pc_a:
+    address: "192.168.10.24"
+    port: 22
+    username: "operator"
+    password: "REPLACE_WITH_SSH_PASSWORD"

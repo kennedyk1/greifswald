@@ -1,0 +1,118 @@
+x-ros-environment: &ros-environment
+  ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}
+  RMW_IMPLEMENTATION: ${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}
+  ROS_LOCALHOST_ONLY: "0"
+  STATION_HOST_ID: ${STATION_HOST_ID:?Set STATION_HOST_ID in DOCKER/.env}
+  STATION_CONFIG: /config/station.yaml
+
+x-ros-service: &ros-service
+  build: &runtime-build
+    context: ..
+    dockerfile: DOCKER/control-center/Dockerfile
+    target: runtime
+  network_mode: host
+  ipc: host
+  init: true
+  environment: *ros-environment
+  volumes:
+    - ../config:/config:ro
+    - ./data:/data
+
+services:
+  camera-agent:
+    build:
+      context: ..
+      dockerfile: DOCKER/realsense/Dockerfile
+    profiles: ["station"]
+    network_mode: host
+    ipc: host
+    privileged: true
+    init: true
+    environment: *ros-environment
+    volumes:
+      - ../config:/config:ro
+      - ./data:/data
+      - /dev/bus/usb:/dev/bus/usb
+
+  awinda:
+    build:
+      context: ..
+      dockerfile: DOCKER/awinda/Dockerfile
+      args:
+        AWINDA_RUNTIME_STAGE: published-sdk
+    profiles: ["station"]
+    network_mode: host
+    ipc: host
+    privileged: true
+    init: true
+    environment: *ros-environment
+    volumes:
+      - ../config:/config:ro
+      - ../components/mtw_awinda/devices.yaml:/opt/awinda/devices.yaml:ro
+      - /dev/bus/usb:/dev/bus/usb
+
+  manus:
+    build:
+      context: ..
+      dockerfile: DOCKER/manus/Dockerfile
+      args:
+        MANUS_RUNTIME_STAGE: published-sdk
+    profiles: ["station"]
+    network_mode: host
+    privileged: true
+    init: true
+    environment: *ros-environment
+    volumes:
+      - ../config:/config:ro
+      - /dev/bus/usb:/dev/bus/usb
+
+  recorder:
+    <<: *ros-service
+    profiles: ["recorder"]
+    stop_grace_period: 25s
+    environment:
+      <<: *ros-environment
+      RECORDING_PROFILE: ${RECORDING_PROFILE:-full_capture}
+    command: ["python3", "-m", "station_runtime.recorder", "--profile", "${RECORDING_PROFILE:-full_capture}"]
+
+  control-center:
+    <<: *ros-service
+    image: uni-greifswald-control-center:local
+    build:
+      <<: *runtime-build
+      target: control-center
+    profiles: ["control"]
+    stop_grace_period: 30s
+    environment:
+      <<: *ros-environment
+      CONTROL_CENTER_PORT: ${CONTROL_CENTER_PORT:-8501}
+      CONTROL_CENTER_DATA_DIR: ${CONTROL_CENTER_DATA_DIR:-}
+    volumes:
+      - ../config:/config:ro
+      - ./data:/data
+
+  legacy-editor:
+    <<: *ros-service
+    build:
+      <<: *runtime-build
+      target: legacy-editor
+    profiles: ["legacy"]
+    environment:
+      <<: *ros-environment
+      WEBAPP_PORT: ${WEBAPP_PORT:-8502}
+    volumes:
+      - ../config:/config
+      - ./data:/data
+      - ../components/mtw_awinda:/awinda-config
+    command:
+      - bash
+      - -lc
+      - >-
+        source /opt/greifswald/control-panel-venv/bin/activate &&
+        streamlit run /opt/greifswald/control-panel/run.py
+        --server.address 0.0.0.0 --server.port $${WEBAPP_PORT}
+
+  doctor:
+    <<: *ros-service
+    profiles: ["tools"]
+    command: ["ros2", "run", "station_runtime", "station-doctor"]

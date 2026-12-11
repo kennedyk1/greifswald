@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+exec /usr/local/bin/python3.10 /opt/awinda/awinda_probe.py "$@"

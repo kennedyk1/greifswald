@@ -1,0 +1,137 @@
+{% macro saved_computer(input_id) -%}
+  <label for="{{ input_id }}">Saved computer</label>
+  <select id="{{ input_id }}">
+    <option value="">Enter a new address</option>
+    <optgroup label="This session">
+      {% for host in recent %}
+      <option value="recent|{{ host.address }}|{{ host.port }}|{{ host.username }}" data-address="{{ host.address }}" data-port="{{ host.port }}" data-user="{{ host.username }}" {% if loop.first %}selected{% endif %}>{{ host.username }}@{{ host.address }} · port {{ host.port }}</option>
+      {% endfor %}
+    </optgroup>
+    {% if hosts %}
+    <optgroup label="hosts.yaml">
+    {% for id, host in hosts.items() %}
+    <option value="file|{{ id }}" data-saved-host="{{ id }}" data-address="{{ host.address }}" data-port="{{ host.port }}" data-user="{{ host.username }}">{{ id }} · {{ host.address }}</option>
+    {% endfor %}
+    </optgroup>
+    {% endif %}
+  </select>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Uni-Greifswald-Control-Center</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/center.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='/vendor/xterm.css') }}">
+  <script defer src="{{ url_for('static', path='/vendor/xterm.js') }}"></script>
+  <script defer src="{{ url_for('static', path='/vendor/addon-fit.js') }}"></script>
+  <script defer src="{{ url_for('static', path='/center.js') }}"></script>
+  <script defer src="{{ url_for('static', path='/terminal.js') }}"></script>
+  <script defer src="{{ url_for('static', path='/cameras.js') }}"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div><h1>Uni-Greifswald<span> Control Center</span></h1><p>Distributed sensor station</p></div>
+    <div class="domain"><span>ROS 2 domain</span><strong>{{ domain }}</strong></div>
+  </header>
+  <nav aria-label="Control Center">
+    <button class="tab selected" data-panel="hosts" type="button" aria-pressed="true">Computers</button>
+    <button class="tab" data-panel="terminal" type="button" aria-pressed="false">SSH Terminal</button>
+    <button class="tab" data-panel="recording" type="button" aria-pressed="false">Topics &amp; recording</button>
+  </nav>
+  <main>
+    <section id="hosts" aria-labelledby="hosts-title">
+      <div class="section-title"><h2 id="hosts-title">Connect to a computer</h2><p>Check its Docker installation and identify the sensors attached to it.</p></div>
+      <div class="host-layout">
+        <form id="host-form" class="card">
+          {{ saved_computer("saved-host") }}
+          {% if config_error %}<p class="notice">{{ config_error }}</p>{% endif %}
+          <div class="address-fields">
+            <div><label for="address">IP address or hostname</label><input id="address" placeholder="192.168.10.24" required maxlength="253"></div>
+            <div><label for="port">SSH port</label><input id="port" type="number" value="22" min="1" max="65535" required></div>
+          </div>
+          <label for="username">SSH username</label><input id="username" maxlength="64" required autocomplete="username">
+          <label for="password">SSH password</label><input id="password" type="password" maxlength="1024" autocomplete="current-password">
+          <p class="hint">Leave blank to reuse the password for a computer checked in this session or configured in hosts.yaml.</p>
+          <label class="choice"><input id="scan" type="checkbox" checked> List connected sensors</label>
+          <label class="choice"><input id="install" type="checkbox" checked> Install Docker if missing</label>
+          <p class="hint">A first inventory may take a few minutes while the node downloads the sensor images.</p>
+          <button id="connect" class="primary" type="submit">Connect and check</button>
+        </form>
+        <section class="card results" aria-labelledby="result-title">
+          <div class="card-title"><h3 id="result-title">Node report</h3><button type="button" id="open-terminal" hidden>Open SSH terminal</button></div>
+          <div id="report-picker" hidden>
+            <label for="recent-host">Checked computers</label>
+            <select id="recent-host"></select>
+          </div>
+          <p id="host-status" class="muted" role="status">Results will appear after you connect.</p>
+          <div id="checks"></div>
+          <div id="inventory"></div>
+          <div class="actions"><button type="button" class="primary" id="configure-realsense" hidden>Configure RealSense</button></div>
+        </section>
+      </div>
+      <form class="card cameras-editor" id="realsense-form" aria-labelledby="camera-settings-title" hidden>
+        <h3 id="camera-settings-title">RealSense settings</h3>
+        <p id="camera-target" class="muted"></p>
+        <p class="hint">Select the cameras and streams to publish. Applying the settings restarts the camera publisher. Clearing all camera selections stops it.</p>
+        <div id="camera-settings" class="camera-grid"></div>
+        <div class="actions">
+          <button type="submit" class="primary" id="apply-camera-settings">Apply camera settings</button>
+          <button type="button" id="camera-topics" hidden>View recording topics</button>
+        </div>
+        <p id="camera-status" class="hint" role="status"></p>
+      </form>
+    </section>
+    <section id="terminal" aria-labelledby="terminal-title" hidden>
+      <div class="section-title"><h2 id="terminal-title">SSH Terminal</h2></div>
+      <div class="terminal-layout">
+        <form id="terminal-form" class="card">
+          <fieldset id="terminal-fields">
+            {{ saved_computer("terminal-saved-host") }}
+            <div class="address-fields">
+              <div><label for="terminal-address">IP address or hostname</label><input id="terminal-address" placeholder="192.168.10.24" required maxlength="253"></div>
+              <div><label for="terminal-port">SSH port</label><input id="terminal-port" type="number" value="22" min="1" max="65535" required></div>
+            </div>
+            <label for="terminal-username">SSH username</label><input id="terminal-username" maxlength="64" required autocomplete="username">
+            <label for="terminal-password">SSH password</label><input id="terminal-password" type="password" maxlength="1024" autocomplete="current-password">
+          </fieldset>
+          <div class="actions">
+            <button type="submit" class="primary" id="terminal-connect">Connect</button>
+            <button type="button" id="terminal-disconnect" disabled>Disconnect</button>
+          </div>
+        </form>
+        <div class="card terminal-card">
+          <p id="terminal-status" class="muted" role="status">Disconnected</p>
+          <div id="terminal-display" aria-label="Interactive SSH terminal"></div>
+        </div>
+      </div>
+    </section>
+    <section id="recording" aria-labelledby="recording-title" hidden>
+      <div class="section-title"><h2 id="recording-title">Topics &amp; recording</h2><p>Choose the live ROS 2 topics to capture on this computer.</p></div>
+      <div class="host-layout">
+        <form id="record-form" class="card">
+          <div class="card-title"><h3>Published topics</h3><button type="button" id="refresh-topics">Refresh</button></div>
+          <div id="topic-list" class="topic-list">Open this tab to discover the ROS graph.</div>
+          <label for="destination">Destination subfolder</label>
+          <input id="destination" placeholder="e.g. experiment_01/session_a" maxlength="160">
+          <p class="hint">Relative to <code>recording.output_dir</code> in <code>station.yaml</code>.</p>
+          <p class="record-path" id="destination-path"></p>
+          <label class="choice"><input id="allow-partial" type="checkbox"> Allow recording only the selected topics that deliver data</label>
+          <div class="actions">
+            <button type="submit" class="primary" id="start">Start recording</button>
+            <button type="button" id="stop" disabled>Stop recording</button>
+          </div>
+          <p id="record-message" role="status" class="hint"></p>
+        </form>
+        <section class="card results" aria-labelledby="session-title">
+          <h3 id="session-title">Recording session</h3>
+          <p id="record-state" role="status" class="muted">Idle</p>
+          <p class="record-path" id="session-path" hidden></p>
+          <pre id="record-log" aria-label="Recorder output"></pre>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

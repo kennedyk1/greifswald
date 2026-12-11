@@ -1,0 +1,96 @@
+# This is the single configuration shared by every computer in the station.
+# Copy it to config/station.yaml, then copy that file unchanged to every host.
+# Each host selects its own id in DOCKER/.env (STATION_HOST_ID).
+version: 1
+
+ros:
+  # Must be identical on every computer taking part in the same capture.
+  domain_id: 42
+
+hosts:
+  vision:
+    label: "Computer connected to the RealSense cameras"
+  motion:
+    label: "Computer connected to Awinda and MANUS"
+  recorder:
+    label: "Computer that records bags and opens the control panel"
+
+cameras:
+  - id: front
+    host: vision
+    enabled: true
+    serial: "238722074102"
+    camera_name: front
+    camera_namespace: cameras/front
+    streams:
+      color: true
+      depth: true
+      infra1: false
+      infra2: false
+      gyro: false
+      accel: false
+    features:
+      sync: true
+      align_depth: true
+      pointcloud: true
+      rgbd: false
+      emitter_enabled: 1
+    profiles:
+      color: 640x480x30
+      depth: 640x480x30
+      infra: 640x480x30
+
+  - id: left
+    host: vision
+    enabled: false
+    serial: "238722073941"
+    camera_name: left
+    camera_namespace: cameras/left
+    streams: {color: true, depth: false, infra1: false, infra2: false, gyro: false, accel: false}
+    features: {sync: false, align_depth: false, pointcloud: false, rgbd: false, emitter_enabled: 0}
+    profiles: {color: 640x480x30, depth: 640x480x30, infra: 640x480x30}
+
+awinda:
+  enabled: true
+  host: motion
+  # The enabled MTw sensors continue to be chosen in components/mtw_awinda/devices.yaml.
+  devices_file: /opt/awinda/devices.yaml
+  udp_host: 127.0.0.1
+  udp_port: 5000
+  topic_prefix: /awinda
+  # all_enabled requires fresh data from every enabled MTw. Choose available
+  # explicitly to record the available MTws and flag the missing ones per frame.
+  capture_policy: all_enabled
+  discovery_timeout_seconds: 15
+
+manus:
+  enabled: false
+  host: motion
+  # The current Docker image supports the direct USB/bodypack SDK mode.
+  mode: integrated
+  topic_prefix: /manus
+
+recording:
+  host: recorder
+  output_dir: /data/bags
+  startup_timeout_seconds: 30
+  profiles:
+    full_capture:
+      # Required topics must deliver data. Add a required stream for each
+      # camera in use. Add /manus_glove_0 if MANUS is enabled.
+      topics:
+        - /cameras/front/front/color/image_raw
+        - /awinda/frame
+      # Every pattern must match at least one stream that delivers data.
+      topic_patterns:
+        - /cameras/*
+    cameras_only:
+      topics:
+        - /cameras/front/front/color/image_raw
+      topic_patterns:
+        - /cameras/*
+    motion_only:
+      topics:
+        - /awinda/frame
+      topic_patterns:
+        - /awinda/mtw/*
