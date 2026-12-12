@@ -239,7 +239,7 @@ def inspect_host(host: Host, state: Path, *, install: bool, scan: bool) -> dict:
                 if bootstrap.code:
                     check("Docker installation", "error", bootstrap.detail())
                     return report
-                check("Docker installation", "ok", "Docker Engine and Compose installed via get.docker.com.")
+                check("Docker installation", "ok", "Docker Engine and Compose installed from Docker's APT repository.")
 
             docker_info = "docker info --format '{{.ServerVersion}}'"
             daemon = ssh.run(docker_info)

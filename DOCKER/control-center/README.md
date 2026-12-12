@@ -13,8 +13,15 @@ its own disk.
 
 ## Quick start with the launcher
 
-On the Linux x86-64 recorder computer, install Docker Engine and the
-Compose plugin as described below, then download and run the launcher.
+Download and run the launcher on the Linux x86-64 recorder computer. If
+Docker is missing, the launcher uses root or `sudo` to install Docker Engine
+and Compose on Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13 with systemd.
+This also works inside Ubuntu on WSL 2 with systemd enabled. If `curl` is
+missing, install it before downloading the launcher.
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl
+```
 
 ```bash
 curl -fsSL https://kennedyk1.github.io/greifswald/start-control-center.sh -o start-control-center.sh \
@@ -41,22 +48,11 @@ sudo docker compose -f compose.control-center.yaml pull control-center
 sudo docker compose -f compose.control-center.yaml up -d --force-recreate control-center
 ```
 
-## 1. Install Docker on the recorder computer
+## 1. Install Docker for a manual deployment
 
-Use an x86-64 Linux host with enough space for camera recordings. On a
-fresh **Ubuntu 24.04** recorder, use the official Docker installation
-script at `get.docker.com`. It installs Docker Engine, Buildx, and the
-Compose plugin. If Docker Engine is already installed, go straight to
-the version checks below. [Docker's installation script guide](https://docs.docker.com/engine/install/ubuntu/#install-using-the-convenience-script)
-
-```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl
-curl -fsSL https://get.docker.com/ -o get-docker.sh
-sudo sh get-docker.sh --dry-run
-sudo sh get-docker.sh
-sudo systemctl enable --now docker.service
-```
+Use an x86-64 Linux host with enough space for camera recordings. For manual
+installation, use Docker's APT repository to install Docker Engine and the
+Compose plugin. [Ubuntu instructions](https://docs.docker.com/engine/install/ubuntu/#install-using-the-apt-repository) · [Debian instructions](https://docs.docker.com/engine/install/debian/#install-using-the-apt-repository)
 
 Verify the engine and Compose plugin:
 
@@ -259,9 +255,9 @@ to reuse the address and username, and leave the password field blank.
 The Control Center keeps the password in memory for the browser session.
 Use `hosts.yaml` for entries you want to keep across Control Center restarts.
 
-If Docker is missing, the Control Center downloads and runs the official
-`get.docker.com` script on the selected computer, then verifies Docker
-Engine and Compose. The installer supports x86-64 systemd nodes running
+If Docker is missing, the Control Center installs the official Docker
+packages on the selected computer, then verifies Docker Engine and Compose.
+The installer supports x86-64 systemd nodes running
 Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13. It needs a root SSH
 account or an account with `sudo` access. The Control Center uses the
 SSH account password if `sudo` prompts for one.

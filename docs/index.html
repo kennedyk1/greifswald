@@ -139,7 +139,7 @@
       <section id="control-center">
         <div class="wrap">
           <h2>Start the Control Center</h2>
-          <p>On the Linux x86-64 recorder computer, install Docker Engine and the Compose plugin, then download and run the launcher. <a href="https://hub.docker.com/r/kennedyk1/uni-greifswald-control-center">Control Center installation guide</a></p>
+          <p>On the Linux x86-64 recorder computer, download and run the launcher. If Docker is missing, the launcher installs Docker Engine and Compose using root or sudo on Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13 with systemd. Ubuntu on WSL 2 with systemd enabled works too. If curl is missing, install it with <code>sudo apt-get update &amp;&amp; sudo apt-get install -y ca-certificates curl</code> first. <a href="https://github.com/kennedyk1/greifswald/tree/main/DOCKER/control-center#quick-start-with-the-launcher">Control Center installation guide</a></p>
           <pre><code>curl -fsSL https://kennedyk1.github.io/greifswald/start-control-center.sh -o start-control-center.sh \
   &amp;&amp; bash start-control-center.sh</code></pre>
           <p>On first use, the launcher creates a minimal <code>greifswald-center/config/station.yaml</code> and starts the published image. Open <code>http://127.0.0.1:8501</code> on the recorder. The default ROS domain is <code>42</code>, the recorder ID is <code>recorder</code>, and bags go under <code>greifswald-center/data/bags/</code>.</p>

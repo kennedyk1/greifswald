@@ -1,2 +1,4 @@
 *.zip filter=lfs diff=lfs merge=lfs -text
 *.whl filter=lfs diff=lfs merge=lfs -text
+docs/start-control-center.sh text eol=lf
+DOCKER/control-center/control_center/bootstrap.sh text eol=lf

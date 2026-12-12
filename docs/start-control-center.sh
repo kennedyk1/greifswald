@@ -6,6 +6,57 @@ domain_id=${ROS_DOMAIN_ID:-42}
 host_id=${STATION_HOST_ID:-recorder}
 web_port=${CONTROL_CENTER_PORT:-8501}
 compose_file=compose.control-center.yaml
+bootstrap_url=https://raw.githubusercontent.com/kennedyk1/greifswald/main/DOCKER/control-center/control_center/bootstrap.sh
+
+find_docker() {
+    local candidate binary
+    while IFS= read -r candidate; do
+        binary=$(readlink -f -- "$candidate") || continue
+        case "$binary" in
+            */Docker/Docker/resources/bin/*|/mnt/wsl/docker-desktop/*) continue ;;
+        esac
+        printf '%s\n' "$candidate"
+        return
+    done < <(type -aP docker || true)
+    return 1
+}
+
+require_admin() {
+    if (( EUID != 0 )) && ! command -v sudo >/dev/null; then
+        printf 'Run this launcher as root or as a user with sudo access to set up Docker.\n' >&2
+        exit 1
+    fi
+}
+
+install_docker() (
+    require_admin
+    if [[ ${1:-engine} == compose ]]; then
+        printf 'Installing the Docker Compose plugin on this Linux computer.\n'
+    else
+        printf 'Installing Docker Engine and Compose on this Linux computer.\n'
+    fi
+
+    launcher_path=$(readlink -f -- "${BASH_SOURCE[0]}")
+    bootstrap=${launcher_path%/*}/../DOCKER/control-center/control_center/bootstrap.sh
+    if [[ ! -r $bootstrap ]]; then
+        if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+            if ! command -v apt-get >/dev/null; then
+                printf 'Install curl and ca-certificates, then run this launcher again.\n' >&2
+                exit 1
+            fi
+            "${as_admin[@]}" apt-get update
+            "${as_admin[@]}" apt-get install -y --no-remove ca-certificates curl
+        fi
+        workdir=$(mktemp -d)
+        bootstrap=$workdir/bootstrap.sh
+        trap 'rm -f -- "$bootstrap"; rmdir -- "$workdir"' EXIT
+        curl --fail --silent --show-error --location --proto '=https' --max-time 60 \
+            "$bootstrap_url" -o "$bootstrap"
+    fi
+
+    "${as_admin[@]}" env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+        bash "$bootstrap" "$@"
+)
 
 if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     printf 'Run this script on the Linux x86-64 recorder computer.\n' >&2
@@ -27,16 +78,35 @@ fi
 domain_id=$((10#$domain_id))
 web_port=$((10#$web_port))
 
-if ! command -v docker >/dev/null; then
-    printf 'Install Docker Engine and Docker Compose using the Control Center README, then run this script again.\n' >&2
-    exit 1
+as_admin=()
+if (( EUID != 0 )); then
+    as_admin=(sudo)
 fi
-docker_cmd=(docker)
-if ! docker info >/dev/null 2>&1; then
-    docker_cmd=(sudo docker)
+
+if ! docker_bin=$(find_docker); then
+    install_docker
+    hash -r
+    if ! docker_bin=$(find_docker); then
+        printf 'Docker was installed but its Linux command is missing from PATH.\n' >&2
+        exit 1
+    fi
+fi
+
+docker_cmd=("$docker_bin")
+if ! "$docker_bin" info >/dev/null 2>&1; then
+    if (( EUID != 0 )) && command -v sudo >/dev/null; then
+        docker_cmd=(sudo -- "$docker_bin")
+    fi
+    if ! "${docker_cmd[@]}" info >/dev/null 2>&1 && systemctl cat docker.service >/dev/null 2>&1; then
+        require_admin
+        "${as_admin[@]}" systemctl start docker.service
+    fi
     "${docker_cmd[@]}" info >/dev/null
 fi
-"${docker_cmd[@]}" compose version >/dev/null
+if ! "${docker_cmd[@]}" compose version >/dev/null 2>&1; then
+    install_docker compose
+    "${docker_cmd[@]}" compose version >/dev/null
+fi
 
 mkdir -p -- "$deployment_dir/config" "$deployment_dir/data"
 cd -P -- "$deployment_dir"
