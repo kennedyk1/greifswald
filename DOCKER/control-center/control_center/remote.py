@@ -13,19 +13,16 @@ import paramiko
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from .realsense import IMAGE as REALSENSE_IMAGE, saved_camera_settings
+from .realsense_inventory import probe_realsense
 
 
 PROBES = {
-    "realsense": (
-        REALSENSE_IMAGE,
-        ("station-realsense-probe", "--json"),
-    ),
     "awinda": (
-        "kennedyk1/uni-greifswald-awinda-ros:2022.2.0-jazzy-v0.1.0@sha256:704fe87ebfad7239a98d0cc7f458b5ca5410c211fd89e801bfef818da204ab68",
+        "kennedyk1/uni-greifswald-awinda-ros:2022.2.0-jazzy-v0.1.0@sha256:4e6c1407a2e0da75f1893ec68ecd8be50ea4527f3145f7a4237a87b86d261668",
         ("station-awinda-probe", "--seconds", "3", "--json"),
     ),
     "manus": (
-        "kennedyk1/uni-greifswald-manus:3.1.1-jazzy-v0.1.0@sha256:f3669b45405abf37feb512700b9a5b350a364137d3d6801e0a754324b9ee5e9e",
+        "kennedyk1/uni-greifswald-manus:3.1.1-jazzy-v0.1.0@sha256:3d28c8612b75a69bbe1265206f3e8208ffc4aa1732f4bd3e26efffc8e0790307",
         ("station-manus-probe", "--seconds", "5", "--json"),
     ),
 }
@@ -191,9 +188,7 @@ def _inventory(family: str, result: Result) -> dict:
     if not data.get("ok") or (family == "manus" and not data.get("landscape_received")):
         detail = "; ".join(data.get("errors", [])) or "The sensor SDK did not return hardware information."
         return {"status": "unavailable", "count": None, "detail": detail, "data": data}
-    if family == "realsense":
-        devices = data.get("cameras", [])
-    elif family == "awinda":
+    if family == "awinda":
         devices = [sensor for sensor in data.get("sensors", []) if sensor.get("connected")]
         devices += [{"id": serial, "configured": False} for serial in data.get("unconfigured_connected", [])]
     else:
@@ -260,12 +255,18 @@ def inspect_host(host: Host, state: Path, *, install: bool, scan: bool) -> dict:
                 return report
 
             failure_area = "Sensor inventory"
+            try:
+                report["inventory"]["realsense"] = probe_realsense(run_docker, REALSENSE_IMAGE)
+                report["realsense_settings"] = saved_camera_settings(ssh)
+            except (TimeoutError, paramiko.SSHException) as exc:
+                report["inventory"]["realsense"] = {"status": "unavailable", "count": None, "detail": str(exc)}
+
             services = run_docker("docker ps --format " + shlex.quote('{{.Image}}|{{.Names}}|{{.Label "com.docker.compose.service"}}'))
             for family, (image, arguments) in PROBES.items():
                 active = any(
                     family in token.lower() for row in services.stdout.splitlines() for token in row.split("|")
                 )
-                if family in {"awinda", "manus"} and (services.code or active):
+                if services.code or active:
                     report["inventory"][family] = {
                         "status": "deferred", "count": None,
                         "detail": "Stop the publisher before opening its sensor hardware." if active else "Could not verify whether the publisher is stopped.",
@@ -278,8 +279,6 @@ def inspect_host(host: Host, state: Path, *, install: bool, scan: bool) -> dict:
                 ])
                 try:
                     report["inventory"][family] = _inventory(family, run_docker(command, limit=160))
-                    if family == "realsense":
-                        report["realsense_settings"] = saved_camera_settings(ssh)
                 except (TimeoutError, paramiko.SSHException) as exc:
                     report["inventory"][family] = {"status": "unavailable", "count": None, "detail": str(exc)}
     except paramiko.AuthenticationException:

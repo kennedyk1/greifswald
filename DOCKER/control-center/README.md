@@ -276,14 +276,26 @@ the intended computer.
 
 1. In **Computers**, check the computer with the USB cameras and select
    **Configure RealSense** in its report.
-2. Newly detected cameras have **Use this camera** checked. Existing
-   cameras keep their saved selections. Choose
+2. Newly detected cameras have **Use this camera** checked. By default,
+   they publish **Color**, **Depth**, and **Point cloud** with
+   **Frame sync**, **Align depth to color**, and **IR emitter** enabled.
+   The infrared, gyro, accelerometer, and RGBD streams default to off.
+   Existing cameras keep their saved selections. Choose
    streams such as color and depth, and features such as alignment or point
    cloud, separately for each camera. Set **Camera name** to a unique name
    within the ROS domain, such as `front` or `side`. Spaces and hyphens
    are invalid. An empty field uses the serial-based default.
+   For each enabled video stream, select its resolution and frame rate
+   under **Color profile**, **Depth profile**, or **Infrared profile**.
+   The choices come from `rs-enumerate-devices` on that computer and
+   reflect the current USB connection. Color uses RGB8, depth uses Z16,
+   and infrared uses Y8. When both infrared streams are enabled, only
+   modes common to both are offered. Check the computer again after
+   moving a camera to a different USB port.
 3. Select **Apply camera settings**. The Control Center reuses the SSH
-   login from the computer check and preserves saved stream profiles.
+   login from the computer check. It saves the selected profiles in the
+   camera station configuration and preserves existing profiles you leave
+   alone.
    The Control Center deploys one camera-agent container on that computer.
    Its ROS domain matches the recorder. The publisher uses the recorder IP
    from the SSH connection for direct DDS discovery. Applying another
@@ -303,6 +315,9 @@ docker compose -f ~/.local/share/greifswald/realsense/compose.yaml logs --tail=8
 
 Use `sudo docker` if the account requires it. Check the node's USB
 connections if the publisher is running without the expected topics.
+The advertised modes apply to individual streams. If several streams or
+cameras share a USB controller, their combined bandwidth can require
+lower resolutions or frame rates.
 For a routed LAN or VPN, also check that DDS UDP traffic can travel in
 both directions between the sensor node and the recorder. If the VPN
 translates addresses and DDS traffic cannot return to the recorder,

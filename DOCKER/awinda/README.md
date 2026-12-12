@@ -72,6 +72,8 @@ awinda:
   udp_host: 127.0.0.1
   udp_port: 5000
   topic_prefix: /awinda
+  capture_policy: all_enabled
+  discovery_timeout_seconds: 15
 ```
 
 Use the same `ROS_DOMAIN_ID` on every computer that must exchange ROS 2 data.
@@ -194,10 +196,17 @@ devices:
     enabled: true
 ```
 
-Set `enabled: false` for an MTw that is not part of the current capture. The
-reader in the published tag waits for every enabled entry before it starts
-publishing frames. See the [Compose guide](../README.md) for capture policies in
-repository builds.
+Set `enabled: false` for each MTw you want to exclude. The publisher uses
+`awinda.discovery_timeout_seconds` in `station.yaml` as the maximum time to
+discover enabled MTws after it opens the station. The default is 15 seconds.
+
+- `capture_policy: all_enabled` requires every enabled MTw to connect within
+  that time. The publisher stops if discovery times out and pauses frame
+  output whenever an enabled MTw stops delivering fresh samples.
+- `capture_policy: available` starts with the enabled MTws discovered within
+  that time, provided at least one connects. Frames list absent or stale
+  sensors in `missing_enabled`. Restart the publisher to include a sensor
+  that was absent at startup.
 
 ## Manual readiness probe
 
@@ -220,13 +229,17 @@ docker run --rm \
   station-awinda-probe --seconds 3 --json
 ```
 
-The JSON report is designed for a future station manager and is also readable
-by an operator. It includes the station port, every configured MTw (including
-disabled entries), the connected/missing enabled counts, unknown connected
-devices, packet count, latest quaternion/Euler orientation, and battery level
-when the station responds to the battery request. A missing MTw is a result in
-`missing_enabled`, not a command failure. A non-zero exit means the SDK or the
-Awinda Station itself could not be used.
+The JSON report lists the station port, each configured MTw, and any connected
+MTws absent from `devices.yaml`. It includes packet counts, the latest
+quaternion or Euler orientation, and battery level when the station reports it.
+Check `missing_enabled` for configured sensors that did not connect and
+`enabled_without_orientation` for connected, enabled MTws that did not supply
+orientation during sampling.
+
+`ok` reports whether the station probe succeeded. `ready` is `true` when the
+probe succeeds and at least one MTw is enabled, with all enabled MTws connected
+and providing orientation. The exit code reports whether the probe succeeded.
+Use the readiness fields to decide when to start capture manually.
 
 Use a short non-JSON summary when working directly at the host:
 
@@ -241,8 +254,8 @@ docker run --rm --privileged --network host --ipc host \
 ## ROS 2 output
 
 The reader configures a 60 Hz Awinda update rate and sends aggregate frames
-with the latest received samples at 30 Hz. The internal bridge publishes `std_msgs/msg/String`
-messages directly to ROS 2:
+with the latest received samples at up to 30 Hz. The internal bridge publishes
+`std_msgs/msg/String` messages directly to ROS 2:
 
 - `/awinda/frame`: complete original aggregate JSON. Record this topic to
   retain every field delivered by the reader.

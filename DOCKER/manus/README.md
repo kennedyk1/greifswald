@@ -92,14 +92,17 @@ The report contains these independent checks:
   Integrated mode.
 - `gloves`: every glove seen by the SDK, with side, paired state, battery,
   associated dongle, and haptics capability.
+- `ok`: the SDK connected to MANUS Core and received a `Landscape` report.
+- `ready`: the SDK returned hardware information, reported a valid Integrated
+  entitlement, detected a dongle, and found at least one paired glove.
 
-Before a capture, confirm that the original license stick appears under
-`dongles` and that `license.integrated` is `true`.
+Before a capture, confirm that `ready` is `true` and check `gloves` for each
+glove you intend to use.
 
-No dongle or glove is a valid diagnostic result, not a command failure. A
-non-zero exit means the SDK could not initialize. The probe does not start a
-ROS publisher and therefore does not create glove topics; start the normal
-container after the probe reports the desired hardware state.
+Exit code `0` means the probe obtained the `Landscape` report. The report can
+still show `ready: false` if a dongle, entitlement, or paired glove is missing.
+Exit code `2` means the probe failed. Start the publisher container separately
+once you have confirmed the desired hardware state.
 
 ## Verify the output
 

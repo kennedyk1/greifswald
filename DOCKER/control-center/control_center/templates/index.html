@@ -16,19 +16,22 @@
     {% endif %}
   </select>
 {%- endmacro %}
+{% macro asset(path) -%}
+  {{ url_for('static', path=path).include_query_params(v=asset_revision) }}
+{%- endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Uni-Greifswald-Control-Center</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='/center.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='/vendor/xterm.css') }}">
-  <script defer src="{{ url_for('static', path='/vendor/xterm.js') }}"></script>
-  <script defer src="{{ url_for('static', path='/vendor/addon-fit.js') }}"></script>
-  <script defer src="{{ url_for('static', path='/center.js') }}"></script>
-  <script defer src="{{ url_for('static', path='/terminal.js') }}"></script>
-  <script defer src="{{ url_for('static', path='/cameras.js') }}"></script>
+  <link rel="stylesheet" href="{{ asset('/center.css') }}">
+  <link rel="stylesheet" href="{{ asset('/vendor/xterm.css') }}">
+  <script defer src="{{ asset('/vendor/xterm.js') }}"></script>
+  <script defer src="{{ asset('/vendor/addon-fit.js') }}"></script>
+  <script defer src="{{ asset('/center.js') }}"></script>
+  <script defer src="{{ asset('/terminal.js') }}"></script>
+  <script defer src="{{ asset('/cameras.js') }}"></script>
 </head>
 <body>
   <header class="masthead">
@@ -75,6 +78,7 @@
         <h3 id="camera-settings-title">RealSense settings</h3>
         <p id="camera-target" class="muted"></p>
         <p class="hint">Select the cameras and streams to publish. Applying the settings restarts the camera publisher. Clearing all camera selections stops it.</p>
+        <p class="hint">Video profiles reflect the current USB connection. Both enabled infrared streams use the same profile.</p>
         <div id="camera-settings" class="camera-grid"></div>
         <div class="actions">
           <button type="submit" class="primary" id="apply-camera-settings">Apply camera settings</button>

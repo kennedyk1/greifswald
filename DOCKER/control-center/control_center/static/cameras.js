@@ -7,10 +7,16 @@ const cameraFields = {
         ["gyro", "Gyroscope", false], ["accel", "Accelerometer", false],
     ],
     features: [
-        ["align_depth", "Align depth to color", false], ["pointcloud", "Point cloud", false],
+        ["align_depth", "Align depth to color", true], ["pointcloud", "Point cloud", true],
         ["sync", "Frame sync", true], ["rgbd", "RGBD", false], ["emitter_enabled", "IR emitter", true],
     ],
 };
+const videoProfileFields = [
+    ["color", "Color profile", ["color"]],
+    ["depth", "Depth profile", ["depth"]],
+    ["infra", "Infrared profile", ["infra1", "infra2"]],
+];
+const stationVideoProfile = "640x480x30";
 let cameraCheck = 0;
 let cameraApplyPending = false;
 
@@ -38,6 +44,57 @@ function cameraCheckbox(name, caption, checked) {
     return label;
 }
 
+function profileLabel(profile) {
+    const [width, height, fps] = profile.split("x");
+    if (profile === "0x0x0") return "Automatic (saved)";
+    return fps ? `${width} × ${height} @ ${fps} FPS` : profile;
+}
+
+function cameraVideoProfiles(card, device, saved) {
+    const profiles = device?.video_profiles ?? {};
+    if (!Object.keys(profiles).length) {
+        return element("p", "Video profiles unavailable. Check this computer again with the camera connected.", "hint");
+    }
+
+    const panel = element("div", "", "camera-profiles");
+    const cameraEnabled = card.querySelector('[name="enabled"]');
+    for (const [key, title, streams] of videoProfileFields) {
+        const row = element("div");
+        const field = element("select");
+        const caption = element("label", title);
+        const initial = (saved?.[key] ?? stationVideoProfile).replace(/\s/g, "").replace(/[X,]/g, "x");
+        field.dataset.profile = key;
+        field.dataset.initial = initial;
+        field.id = `camera-${key}-profile-${card.dataset.serial}`;
+        caption.htmlFor = field.id;
+        row.append(caption, field);
+        panel.append(row);
+
+        const toggles = streams.map((stream) => card.querySelector(`[name="${stream}"]`));
+        const update = () => {
+            const active = streams.filter((stream, index) => toggles[index].checked);
+            const modeLists = active.map((stream) => profiles[stream] ?? []);
+            const modes = (modeLists[0] ?? []).filter((mode) => modeLists.every((list) => list.includes(mode)));
+            const value = field.value || initial;
+            const choices = modes.map((mode) => new Option(profileLabel(mode), mode));
+            if (!modes.includes(value)) {
+                const label = !modes.length ? "No profile available"
+                    : value === "0x0x0" ? profileLabel(value) : profileLabel(value) + " (unavailable)";
+                const current = new Option(label, value);
+                if (!modes.length || value !== "0x0x0") current.dataset.unavailable = "true";
+                choices.unshift(current);
+            }
+            field.replaceChildren(...choices);
+            field.value = value;
+            row.hidden = !active.length;
+            field.disabled = !cameraEnabled.checked || !modes.length;
+        };
+        update();
+        for (const toggle of [cameraEnabled, ...toggles]) toggle.addEventListener("change", update);
+    }
+    return panel;
+}
+
 byId("configure-realsense").addEventListener("click", () => {
     const report = hostReports.get(byId("recent-host").value);
     const saved = new Map((report.realsense_settings ?? []).map((camera) => [camera.serial, camera]));
@@ -45,6 +102,7 @@ byId("configure-realsense").addEventListener("click", () => {
     const cards = [];
     for (const serial of new Set([...detected.keys(), ...saved.keys()])) {
         const options = saved.get(serial);
+        const device = detected.get(serial);
         const defaultName = `camera_${serial}`;
         const card = element("fieldset", "", "camera-settings");
         card.dataset.serial = serial;
@@ -64,8 +122,8 @@ byId("configure-realsense").addEventListener("click", () => {
         const nameLabel = element("label", "Camera name");
         nameLabel.htmlFor = name.id;
         card.append(
-            element("legend", detected.get(serial)?.name ?? "RealSense · not detected"),
-            element("span", serial, "muted"),
+            element("legend", device?.name ?? "RealSense · not detected"),
+            element("span", [serial, device?.usb ? "USB " + device.usb : ""].filter(Boolean).join(" · "), "muted"),
             nameLabel,
             name,
             prefix,
@@ -77,6 +135,7 @@ byId("configure-realsense").addEventListener("click", () => {
                 fields.append(cameraCheckbox(name, label, options?.[group]?.[name] ?? fallback));
             }
             card.append(element("h4", group === "streams" ? "Streams" : "Features"), fields);
+            if (group === "streams") card.append(cameraVideoProfiles(card, device, options?.profiles));
         }
         cards.push(card);
     }
@@ -118,6 +177,16 @@ byId("realsense-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (cameraApplyPending) return;
     const report = hostReports.get(byId("recent-host").value);
+    const profileFields = byId("camera-settings").querySelectorAll('select[data-profile]');
+    for (const field of profileFields) {
+        if (field.parentElement.hidden || !field.closest("fieldset").querySelector('[name="enabled"]').checked) continue;
+        if (field.selectedOptions[0]?.dataset.unavailable) {
+            const title = field.labels[0].textContent;
+            const serial = field.closest("fieldset").dataset.serial;
+            showCameraStatus(`${serial} · ${title}: choose an available profile or disable the affected stream.`, true);
+            return;
+        }
+    }
     const cameras = Array.from(byId("camera-settings").children, (card) => {
         const checked = (name) => card.querySelector(`[name="${name}"]`).checked;
         const camera = {
@@ -128,6 +197,11 @@ byId("realsense-form").addEventListener("submit", async (event) => {
         for (const [group, flags] of Object.entries(cameraFields)) {
             camera[group] = Object.fromEntries(flags.map(([name]) => [name, checked(name)]));
         }
+        camera.profiles = Object.fromEntries(
+            Array.from(card.querySelectorAll('select[data-profile]'))
+                .filter((field) => !field.disabled && !field.parentElement.hidden && field.value !== field.dataset.initial)
+                .map((field) => [field.dataset.profile, field.value])
+        );
         camera.features.emitter_enabled = Number(camera.features.emitter_enabled);
         return camera;
     });
@@ -150,7 +224,7 @@ byId("realsense-form").addEventListener("submit", async (event) => {
         const result = await request("/api/realsense/apply", {
             ...report.connection, address: report.address, port: report.port, cameras,
         });
-        report.realsense_settings = cameras;
+        report.realsense_settings = result.cameras;
         if (check !== cameraCheck) return;
         byId("camera-topics").hidden = !result.running;
         if (result.running) {

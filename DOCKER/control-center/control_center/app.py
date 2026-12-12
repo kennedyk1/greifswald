@@ -3,6 +3,7 @@
 import asyncio
 from collections import OrderedDict
 from contextlib import asynccontextmanager, suppress
+from hashlib import sha256
 import os
 import re
 import secrets
@@ -25,12 +26,13 @@ from station_runtime.preflight import inspect_topics
 from station_runtime.config import domain_id
 
 from .recording import Capture, Recorder
-from .realsense import Camera, apply_cameras
+from .realsense import Camera, InvalidVideoProfile, apply_cameras
 from .remote import Host, HostIdentityChanged, SSH, inspect_host
 from .terminal import TerminalSize, relay_terminal
 
 
 PACKAGE = Path(__file__).parent
+STATIC = PACKAGE / "static"
 STATE = Path(os.environ.get("CONTROL_CENTER_STATE", "/data/control-center"))
 HOSTS_FILE = Path(os.environ.get("CONTROL_CENTER_HOSTS", "/config/hosts.yaml"))
 STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -44,6 +46,15 @@ session_hosts: OrderedDict[str, OrderedDict[tuple[str, int, str], Host]] = Order
 session_lock = threading.Lock()
 
 
+def static_revision() -> str:
+    digest = sha256()
+    for path in sorted(STATIC.rglob("*")):
+        if path.suffix in {".js", ".css"} and path.is_file():
+            digest.update(path.relative_to(STATIC).as_posix().encode() + b"\0")
+            digest.update(sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     yield
@@ -52,8 +63,9 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Uni-Greifswald-Control-Center", lifespan=lifespan)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-app.mount("/static", StaticFiles(directory=PACKAGE / "static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 templates = Jinja2Templates(directory=PACKAGE / "templates")
+templates.env.globals["asset_revision"] = static_revision()
 
 
 class HostConnection(BaseModel):
@@ -133,7 +145,7 @@ def resolve_host(connection: HostConnection, session: str) -> Host:
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, _error: RequestValidationError) -> JSONResponse:
     if request.url.path == "/api/realsense/apply":
-        return JSONResponse({"detail": "Check the camera serials and stream selections."}, status_code=422)
+        return JSONResponse({"detail": "Check the camera serials, stream selections and video profiles."}, status_code=422)
     return JSONResponse({"detail": "Check the form fields and submit again."}, status_code=422)
 
 
@@ -226,6 +238,8 @@ def configure_realsense(request: Request, body: RealSenseApply):
             return apply_cameras(ssh, body.cameras, domain, os.environ.get("RMW_IMPLEMENTATION", "rmw_fastrtps_cpp"))
     except paramiko.AuthenticationException as exc:
         raise HTTPException(502, "SSH authentication failed. Reconnect in Computers with the current password.") from exc
+    except InvalidVideoProfile as exc:
+        raise HTTPException(422, str(exc)) from exc
     except (ValueError, RuntimeError, OSError, paramiko.SSHException, sqlite3.Error) as exc:
         detail = str(exc)
         if host.password and (secret := host.password.get_secret_value()):

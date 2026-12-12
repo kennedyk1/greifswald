@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import json
 import shlex
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import Annotated, TYPE_CHECKING
 
 import yaml
 from pydantic import BaseModel, Field, model_validator
+
+from .realsense_inventory import probe_realsense
 
 if TYPE_CHECKING:
     from .remote import Result, SSH
@@ -20,6 +23,12 @@ IMAGE = (
 PROJECT = "greifswald-realsense"
 SERVICE = "camera-agent"
 DIRECTORY = ".local/share/greifswald/realsense"
+VideoMode = Annotated[str, Field(pattern=r"^[1-9][0-9]{0,4}x[1-9][0-9]{0,4}x[1-9][0-9]{0,3}$")]
+PROFILE_STREAMS = {"color": ("color",), "depth": ("depth",), "infra": ("infra1", "infra2")}
+
+
+class InvalidVideoProfile(ValueError):
+    pass
 
 
 class Streams(BaseModel):
@@ -32,11 +41,17 @@ class Streams(BaseModel):
 
 
 class Features(BaseModel):
-    align_depth: bool = False
-    pointcloud: bool = False
+    align_depth: bool = True
+    pointcloud: bool = True
     sync: bool = True
     rgbd: bool = False
     emitter_enabled: int = Field(default=1, ge=0, le=1)
+
+
+class VideoProfiles(BaseModel):
+    color: VideoMode | None = None
+    depth: VideoMode | None = None
+    infra: VideoMode | None = None
 
 
 class Camera(BaseModel):
@@ -45,9 +60,17 @@ class Camera(BaseModel):
     enabled: bool = False
     streams: Streams
     features: Features
+    profiles: VideoProfiles = Field(default_factory=VideoProfiles)
 
     @model_validator(mode="after")
     def stream_requirements(self) -> Camera:
+        if not (self.streams.color and self.streams.depth):
+            omitted = {"align_depth", "pointcloud"} - self.features.model_fields_set
+            for name in omitted:
+                setattr(self.features, name, False)
+        for profile in self.profiles.model_dump(exclude_none=True):
+            if not self.enabled or not any(getattr(self.streams, stream) for stream in PROFILE_STREAMS[profile]):
+                raise ValueError(f"Enable the camera and its {profile} stream before selecting a profile.")
         if self.enabled and not any(self.streams.model_dump().values()):
             raise ValueError(f"Enable at least one stream for camera {self.serial}.")
         if self.enabled and self.features.pointcloud and not self.streams.depth:
@@ -68,21 +91,21 @@ def compose_config(
     cameras: list[Camera], domain: int, rmw: str, recorder_address: str,
     profiles: dict[str, dict[str, str]],
 ) -> str:
-    settings = [camera.model_dump() for camera in cameras]
+    settings = [camera.model_dump(exclude={"profiles"}) for camera in cameras]
     station = {
         "version": 1,
         "ros": {"domain_id": domain},
         "hosts": {"realsense": {"label": "RealSense sensor computer"}},
         "cameras": [
             {
-                **camera.model_dump(),
+                **config,
                 "id": f"camera_{camera.serial}",
                 "camera_name": camera.name,
                 "camera_namespace": "cameras",
                 "host": "realsense",
                 "profiles": profiles.get(camera.serial, {}),
             }
-            for camera in cameras
+            for camera, config in zip(cameras, settings)
         ],
     }
     return json.dumps({
@@ -128,15 +151,17 @@ def read_camera_compose(ssh: SSH) -> dict:
 
 
 def saved_camera_settings(ssh: SSH) -> list[dict]:
+    compose = read_camera_compose(ssh)
+    profiles = saved_stream_profiles(compose)
     try:
-        settings = read_camera_compose(ssh).get("x-camera-settings", [])
-        return [Camera.model_validate(item).model_dump() for item in settings]
+        settings = [Camera.model_validate(item).model_dump(exclude={"profiles"})
+                    for item in compose.get("x-camera-settings", [])]
     except (ValueError, TypeError):
         return []
+    return [{**camera, "profiles": profiles.get(camera["serial"], {})} for camera in settings]
 
 
-def saved_stream_profiles(ssh: SSH) -> dict[str, dict[str, str]]:
-    compose = read_camera_compose(ssh)
+def saved_stream_profiles(compose: dict) -> dict[str, dict[str, str]]:
     if not compose:
         return {}
     try:
@@ -157,6 +182,31 @@ def require_ok(result: Result, action: str) -> None:
         raise RuntimeError(f"{action} failed. {result.detail()}")
 
 
+def validate_selected_profiles(
+    cameras: list[Camera], overrides: dict[str, dict[str, str]], run_docker: Callable[..., Result],
+) -> None:
+    if not any(camera.serial in overrides for camera in cameras):
+        return
+    inventory = probe_realsense(run_docker, IMAGE)
+    if inventory["status"] != "detected":
+        raise RuntimeError("Could not verify the selected video profiles. Check the computer again in Computers.")
+    devices = {device["serial"]: device["video_profiles"] for device in inventory["devices"]}
+    for camera in cameras:
+        selected = overrides.get(camera.serial, {})
+        if not selected:
+            continue
+        available = devices.get(camera.serial)
+        if not available:
+            raise InvalidVideoProfile(f"No video profiles found for camera {camera.serial}. Check its USB connection.")
+        for key, profile in selected.items():
+            for stream in PROFILE_STREAMS[key]:
+                if getattr(camera.streams, stream) and profile not in available.get(stream, []):
+                    raise InvalidVideoProfile(
+                        f"Camera {camera.serial} does not advertise {profile} for {stream} on its current connection. "
+                        "Check the computer again and select an available profile."
+                    )
+
+
 def apply_cameras(ssh: SSH, cameras: list[Camera], domain: int, rmw: str) -> dict:
     transport = ssh.client.get_transport()
     if transport is None:
@@ -164,6 +214,10 @@ def apply_cameras(ssh: SSH, cameras: list[Camera], domain: int, rmw: str) -> dic
     recorder_address = transport.sock.getsockname()[0]
     source = ssh.run('connection=${SSH_CONNECTION:-}; printf "%s" "${connection%% *}"').stdout.strip()
     enabled = [camera for camera in cameras if camera.enabled]
+    overrides = {
+        camera.serial: profiles for camera in cameras
+        if (profiles := camera.profiles.model_dump(exclude_none=True))
+    }
     run_docker = ssh.run
     docker_info = "docker info --format '{{.ServerVersion}}'"
     if ssh.run(docker_info).code:
@@ -182,6 +236,7 @@ def apply_cameras(ssh: SSH, cameras: list[Camera], domain: int, rmw: str) -> dic
         if run_docker(shlex.join(["docker", "image", "inspect", "--format", "{{.Id}}", IMAGE])).code:
             pull = shlex.join(["timeout", "--kill-after=5s", "180s", "docker", "pull", IMAGE])
             require_ok(run_docker(pull, limit=190), "Downloading the RealSense image")
+        validate_selected_profiles(enabled, overrides, run_docker)
 
     install = f"""set -eu
 umask 077
@@ -193,7 +248,10 @@ cat > "$candidate"
 mv -f -- "$candidate" "$directory/compose.yaml"
 printf '%s\n' "$directory/compose.yaml"
 """
-    payload = compose_config(cameras, domain, rmw, recorder_address, saved_stream_profiles(ssh))
+    profiles = saved_stream_profiles(read_camera_compose(ssh))
+    for serial, selected in overrides.items():
+        profiles.setdefault(serial, {}).update(selected)
+    payload = compose_config(cameras, domain, rmw, recorder_address, profiles)
     written = ssh.run("sh -c " + shlex.quote(install), input_text=payload)
     require_ok(written, "Saving the camera configuration")
     compose = ["docker", "compose", "--project-name", PROJECT, "--file", written.stdout.strip()]
@@ -206,5 +264,7 @@ printf '%s\n' "$directory/compose.yaml"
     return {
         "running": bool(enabled),
         "topic_prefixes": [f"/cameras/{camera.name}/" for camera in enabled],
+        "cameras": [{**camera.model_dump(exclude={"profiles"}), "profiles": profiles.get(camera.serial, {})}
+                    for camera in cameras],
         "ssh_source_translated": bool(source and source != recorder_address),
     }

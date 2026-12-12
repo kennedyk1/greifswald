@@ -44,6 +44,7 @@ h2, h3, p { margin-top: 0; }
 .camera-settings code { overflow-wrap: anywhere; }
 .camera-flags { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .25rem .75rem; }
 .camera-flags label { margin: 0; }
+.camera-profiles { display: grid; gap: .35rem; margin-top: .55rem; }
 .camera-settings h4 { margin: .7rem 0 .25rem; }
 .card { padding: clamp(1rem, 3vw, 1.5rem); background: var(--surface); border: 1px solid var(--border); border-radius: .75rem; min-width: 0; }
 .card-title { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
